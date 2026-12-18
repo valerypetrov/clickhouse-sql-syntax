@@ -376,6 +376,8 @@ describe("ClickHouse test files in VS Code", () => {
     // A version gap: the build of the stored labels reads the statement as check() does, and this build reads it otherwise.
     const stored = readCorpus(STORED_LABELS);
     const reference = new Map(stored.header.gitHash === clickhouse.gitHash ? [] : stored.entries.map((e) => [e.sql, e]));
+    /** The corpus release and the stored labels are of different builds, so their disagreement can be a version gap. */
+    const versionDiffers = stored.header.gitHash !== clickhouse.gitHash;
     const bare = suspects.filter((s) => reference.has(s.statement.text)).map((s) => s.statement.text);
     const options = { clickhouse: CLICKHOUSE, cacheDir: CACHE_DIR, formatCheck: 0, jobs: 4, log: () => {} };
     const live = bare.length > 0 ? (await classify(bare, options)).verdicts : new Map<string, Verdict>();
@@ -389,6 +391,9 @@ describe("ClickHouse test files in VS Code", () => {
       if (ref && now && !sameVerdict(ref, now) && !disagreement(ref, statement, aloneFirst)) {
         const verdicts = `${clickhouse.version}: ${verdictText(now, statement.text)}; ${stored.header.clickhouse}: ${verdictText(ref, statement.text)}`;
         versionGaps.push(where(visit, statement, `version gap, ${verdicts}`));
+      } else if (!ref && versionDiffers) {
+        // The test file changed between the builds, so the stored labels hold no entry for this exact statement.
+        versionGaps.push(where(visit, statement, `version gap, ${clickhouse.version} corpus, statement absent from the ${stored.header.clickhouse} stored labels`));
       } else {
         failures.push(where(visit, statement, problem));
       }
