@@ -31,11 +31,13 @@ import {
   parseCopyQuery,
   parseCreateFunctionQuery,
   parseCreateHandlerQuery,
+  parseCreateIcebergWarehouseQuery,
   parseCreateIndexQuery,
   parseCreateResourceQuery,
   parseCreateWorkloadQuery,
   parseDropFunctionQuery,
   parseDropHandlerQuery,
+  parseDropIcebergWarehouseQuery,
   parseDropIndexQuery,
   parseDropNamedCollectionQuery,
   parseDropResourceQuery,
@@ -190,6 +192,8 @@ function parseQueryAlternatives(
       parseCreateNamedCollectionQuery(p) ??
       parseDropNamedCollectionQuery(p) ??
       parseAlterNamedCollectionQuery(p) ??
+      parseCreateIcebergWarehouseQuery(p) ??
+      parseDropIcebergWarehouseQuery(p) ??
       parseCreateHandlerQuery(p) ??
       parseDropHandlerQuery(p) ??
       parseCreateIndexQuery(p) ??

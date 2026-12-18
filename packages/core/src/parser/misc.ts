@@ -24,7 +24,7 @@ import {
 } from "./elements.js";
 import { parseExpression } from "./expression.js";
 import { parseSetQuery } from "./set.js";
-import { base, Expected, kw, listUtil, lookahead, P, peekKw, T, tok } from "./state.js";
+import { base, Expected, kw, listUtil, lookahead, P, T, tok } from "./state.js";
 
 const UUID_TEXT = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})$/i;
 
@@ -79,15 +79,24 @@ function parseNameList(p: P): Ast | null {
   return base(p, "name list", () => parseList(p, () => parseCompoundIdentifier(p, true, true), undefined, false));
 }
 
+/** `TRUNCATE [ALL] TABLES FROM db`: the phrase only counts when the whole prefix follows. */
+function matchTruncateTablesFrom(p: P): boolean {
+  const begin = p.i;
+  kw(p, "ALL");
+  if (kw(p, "TABLES") && kw(p, "FROM")) return true;
+  p.i = begin;
+  p.roles?.rewind(begin);
+  p.names?.rewind(begin);
+  return false;
+}
+
 /** parseDropQuery: the part after DROP, DETACH or TRUNCATE. */
 function parseDropBody(p: P, kind: "drop" | "detach" | "truncate"): boolean {
-  peekKw(p, "ALL");
   if (kw(p, "DATABASE")) {
     kw(p, "IF EXISTS");
     kw(p, "IF EMPTY");
     if (!parseIdentifier(p, true)) return false;
-  } else if ((kw(p, "TABLES") || (kw(p, "ALL") && kw(p, "TABLES"))) && kind === "truncate") {
-    if (!kw(p, "FROM")) return false;
+  } else if (kind === "truncate" && matchTruncateTablesFrom(p)) {
     kw(p, "IF EXISTS");
     if (!parseIdentifier(p, true)) return false;
     kw(p, "NOT");
@@ -128,10 +137,7 @@ export function parseUndropQuery(p: P): Ast | null {
   return base(p, "UNDROP query", () => {
     if (!kw(p, "UNDROP")) return null;
     if (!kw(p, "TABLE")) return null;
-    const begin = p.i;
-    if (!parseIdentifier(p, true)) return null;
-    if (tok(p, T.Dot) && !parseIdentifier(p, true)) return null;
-    p.names?.add("object", begin, p.i - 1);
+    if (!parseDatabaseAndTableAsAST(p)) return null;
     if (!parseUuidClause(p)) return null;
     if (!parseOnCluster(p)) return null;
     return new Ast("UndropQuery");
@@ -188,10 +194,7 @@ function parseOptimizeColumns(p: P): Ast | null {
 export function parseOptimizeQuery(p: P): Ast | null {
   return base(p, "OPTIMIZE query", () => {
     if (!kw(p, "OPTIMIZE TABLE")) return null;
-    const begin = p.i;
-    if (!parseIdentifier(p, true)) return null;
-    if (tok(p, T.Dot) && !parseIdentifier(p, true)) return null;
-    p.names?.add("object", begin, p.i - 1);
+    if (!parseDatabaseAndTableAsAST(p)) return null;
     if (kw(p, "ON") && !parseCluster(p)) return null;
     const node = new Ast("OptimizeQuery");
     if (kw(p, "PARTITION") && !keep(node, "partition", parsePartition(p))) return null;

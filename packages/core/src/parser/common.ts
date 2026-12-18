@@ -4,7 +4,7 @@
  * and ParserTimeInterval.cpp.
  */
 import { Ast, stringValue } from "./ast.js";
-import { parseIdentifier, parseNumber, parseStringLiteral, parseSubstitution } from "./elements.js";
+import { parseCompoundIdentifier, parseIdentifier, parseNumber, parseStringLiteral, parseSubstitution } from "./elements.js";
 import { parseExpression, parseIntervalKind } from "./expression.js";
 import { attempt, base, kw, listUtil, P, T, tok, tokQuiet } from "./state.js";
 
@@ -56,13 +56,9 @@ export function parseDatabaseAndTableName(p: P): { database: string; table: stri
   return { database: "", table: first.name };
 }
 
-/** parseDatabaseAndTableAsAST: [db.]table where both may be {name:Identifier} parameters. */
+/** parseDatabaseAndTableAsAST: [db.]table, folded like ASTTableIdentifier; a parameter may start it. */
 export function parseDatabaseAndTableAsAST(p: P): boolean {
-  const begin = p.i;
-  if (!parseIdentifier(p, true)) return false;
-  if (tokQuiet(p, T.Dot) && !parseIdentifier(p, true)) return false;
-  p.names?.add("object", begin, p.i - 1);
-  return true;
+  return parseCompoundIdentifier(p, true, true, false) !== null;
 }
 
 /** parseDatabaseAsAST. */
@@ -128,9 +124,15 @@ export function parsePartition(p: P): Ast | null {
     if (value.kind === "Function") {
       if (value.name === "tuple") return partition;
       if (value.name === "CAST" || value.name === "_CAST") {
-        if (value.children.length !== 2) return null;
-        const operand = value.children[0]!;
-        const isTuple = operand.kind === "Function" && operand.name === "tuple";
+        // A DateTime64/Time64 parameter becomes a cast of a cast; unwrap the whole chain.
+        let operand: Ast = value;
+        let inner: Ast | null = value;
+        while (inner && inner.kind === "Function" && (inner.name === "CAST" || inner.name === "_CAST")) {
+          if (inner.children.length !== 2) return null;
+          operand = inner.children[0]!;
+          inner = operand.kind === "Function" ? operand : null;
+        }
+        const isTuple = inner !== null && inner.name === "tuple";
         return isTuple || operand.kind === "Literal" ? partition : null;
       }
       return null;

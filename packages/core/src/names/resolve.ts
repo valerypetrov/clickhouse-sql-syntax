@@ -1093,6 +1093,15 @@ class Resolver {
         instance.columns = this.evalCte(cte, scope);
         return;
       }
+      // The settled table of a keyed recursive CTE is read by its members under <cte>_settled.
+      if (name.endsWith("_settled")) {
+        const base = name.slice(0, -"_settled".length);
+        for (let current: Scope | null = scope; current; current = current.parent)
+          if (current instanceof QueryScope) {
+            const settled = current.ctes.get(base);
+            if (settled?.with.keys?.length) this.taint(settled.def, `${name} is the settled table of a keyed recursive CTE`);
+          }
+      }
     }
     this.record(parts, [parts.map(() => EXT)]);
     instance.tableName = parts[parts.length - 1]!.name;
@@ -1130,13 +1139,27 @@ class Resolver {
       this.ctesInProcess.delete(cte.def);
     }
     this.evaluated.add(cte.with);
-    return cte.with.columns ? this.renamedColumns(cte.with.columns) : columns;
+    const result = cte.with.columns ? this.renamedColumns(cte.with.columns) : columns;
+    if (cte.with.keys?.length) this.recordCteKeys(cte.with, result);
+    return result;
   }
 
   private evalRecursiveCte(cte: CteEntry, union: Union, useScope: Scope): Columns {
     // With a column list, as in c (a, b) AS (...), the recursive table has those names.
     const columns = cte.with.columns ? this.renamedColumns(cte.with.columns) : undefined;
     return this.evalUnion(union, useScope, { recursiveCte: { name: cte.def.name, def: cte.def, columns } });
+  }
+
+  /** The USING KEY columns of a keyed CTE name its output columns; recorded where they are written. */
+  private recordCteKeys(withNode: With, columns: Columns): void {
+    let bound = true;
+    for (const key of withNode.keys!) {
+      const targets = [...(columns.byName.get(key.name)?.targets ?? [])];
+      if (targets.length === 1 && isDef(targets[0]!)) this.record([key], [[targets[0]!]]);
+      else bound = false;
+    }
+    // A key that is not one output column leaves the binding unsafe, so no column of the CTE renames.
+    if (!bound) for (const column of columns.list) for (const target of column.targets) if (isDef(target)) this.taint(target, "a key column of this keyed recursive CTE cannot be bound");
   }
 
   private resolveUsing(tree: Extract<JoinTree, { kind: "join" }>, join: Join, scope: QueryScope): Map<string, Set<Target>> {

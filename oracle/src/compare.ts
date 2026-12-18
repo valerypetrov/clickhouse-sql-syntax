@@ -203,12 +203,22 @@ export function compare(corpus: Corpus, check: CheckFunction, corpusName: string
       falseNegatives.push({ ...asCase(entry), ...clickhouse });
       continue;
     }
-    m.invalidRejected++;
-    if (offset === undefined) continue;
+    if (offset === undefined) {
+      m.invalidRejected++;
+      continue;
+    }
     const d = first(diagnostics);
+    const messageOk = withoutFinalPeriod(d.message) === entry.message;
+    const positionOk = d.start === offset;
+    // Absent from the stored labels (its text changed between the builds), so a message or position difference can be a version gap.
+    if (otherBuild && !ref && !(messageOk && positionOk)) {
+      versionGaps.push({ ...asCase(entry), clickhouseVerdict: verdictText(entry, entry.sql), referenceVerdict: "absent from the stored labels" });
+      continue;
+    }
+    m.invalidRejected++;
     m.positionCompared++;
-    if (withoutFinalPeriod(d.message) === entry.message) m.messageMatched++;
-    if (d.start === offset) m.positionMatched++;
+    if (messageOk) m.messageMatched++;
+    if (positionOk) m.positionMatched++;
     else positionMismatches.push({ ...asCase(entry), ...clickhouse, clickhouseOffset: offset, start: d.start, message: d.message });
   }
 

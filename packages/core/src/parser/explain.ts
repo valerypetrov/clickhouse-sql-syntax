@@ -11,7 +11,7 @@ import { parseSetQuery } from "./set.js";
 import { parseSystemQuery } from "./system.js";
 import { base, kw, P, peekKw, T } from "./state.js";
 
-const KINDS = ["AST", "SYNTAX", "QUERY TREE", "PIPELINE", "PLAN", "ESTIMATE", "TABLE OVERRIDE", "CURRENT TRANSACTION", "ANALYZE", "WHATIF"];
+const KINDS = ["AST", "SYNTAX", "QUERY TREE", "PIPELINE", "PLAN", "ESTIMATE", "TABLE OVERRIDE", "CURRENT TRANSACTION", "ANALYZE", "WHATIF", "SUBSTRAIT"];
 
 /**
  * ParserExplainQuery. A subquery (EXPLAIN ...) uses `selectOnly`, where only
@@ -54,7 +54,7 @@ export function parseExplainQuery(p: P, selectOnly = false, allowSettingsAfterFo
       if (!override) return null;
       node.set("table_function", fn);
       node.set("table_override", override);
-    } else if (kind === "QUERY TREE") {
+    } else if (kind === "QUERY TREE" || kind === "SUBSTRAIT") {
       const query = parseSelectWithUnionQuery(p);
       if (!query) return null;
       node.set("query", query);

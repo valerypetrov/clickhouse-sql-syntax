@@ -48,7 +48,7 @@ The [library's page](packages/core/README.md) describes the whole API.
 
 ## How it is tested
 
-Tested against ClickHouse 26.11 on the 217,536 statements of its own tests: `check()` accepts all 217,156 valid ones and rejects 367 of the 380 invalid ones (the 274 that ClickHouse places at its position, with its message), and `format()` changes the meaning of none.
+Tested against ClickHouse 27.1 on the 270,812 statements of its own tests: `check()` accepts all 270,397 valid ones and rejects all 415 invalid ones (the 320 that ClickHouse places at its position, with its message), and `format()` changes the meaning of none.
 
 To work on it, see [CONTRIBUTING.md](CONTRIBUTING.md).
 

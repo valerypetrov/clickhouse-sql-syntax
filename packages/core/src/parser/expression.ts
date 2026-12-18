@@ -2008,7 +2008,9 @@ export function parseKeyValuePairsList(p: P): Ast | null {
  * rather than a FROM-first subquery. Does not move the position.
  */
 export function parenthesesHoldExpressionOverColumnNamedFrom(p: P, open: number): boolean {
-  return lookahead(
+  if (p.inColumnNamedFromLookahead) return false;
+  let contentsBacktracks = 0;
+  const result = lookahead(
     p,
     () => {
       let i = open;
@@ -2027,9 +2029,19 @@ export function parenthesesHoldExpressionOverColumnNamedFrom(p: P, open: number)
       }
       if (!operatorFollows) return false;
       p.i = contents;
-      return parseExpressionList(p, false) !== null && p.kind() === T.ClosingRoundBracket;
+      const before = p.backtracks;
+      p.inColumnNamedFromLookahead = true;
+      try {
+        return parseExpressionList(p, false) !== null && p.kind() === T.ClosingRoundBracket;
+      } finally {
+        p.inColumnNamedFromLookahead = false;
+        contentsBacktracks = p.backtracks - before;
+      }
     },
     new Expected(),
   );
+  // ClickHouse merges the contents backtracks into the outer count; lookahead restores it.
+  p.backtracks += contentsBacktracks;
+  return result;
 }
 

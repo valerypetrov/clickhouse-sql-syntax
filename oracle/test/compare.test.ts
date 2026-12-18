@@ -96,6 +96,26 @@ test("a statement that another build reads as check() does is a version gap, not
   assert.equal(compare(live, fake, "test", reference).versionGaps.length, 0);
 });
 
+test("a statement absent from another build's labels is a version gap, not a message mismatch", () => {
+  const live = corpusOf([
+    { sql: "SELECT changed", valid: false, position: 8, message: "Expected one of: old" },
+    { sql: "SELECT same", valid: false, position: 8, message: "Expected end of query" },
+  ]);
+  live.header.gitHash = "release";
+  const reference = corpusOf([{ sql: "SELECT same", valid: false, position: 8, message: "Expected end of query" }]);
+  reference.header.gitHash = "master";
+  const fake = (sql: string): Diagnostic[] => (sql === "SELECT changed" ? [error(7, "Expected one of: new")] : [error(7)]);
+  const report = compare(live, fake, "test", reference);
+  assert.deepEqual(report.versionGaps.map((c) => [c.sql, c.referenceVerdict]), [["SELECT changed", "absent from the stored labels"]]);
+  assert.equal(report.metrics.positionCompared, 1);
+  assert.equal(report.metrics.messageMatch, 1);
+  // With the labels of the same build, the difference is a message mismatch, not a version gap.
+  reference.header.gitHash = "release";
+  const same = compare(live, fake, "test", reference);
+  assert.equal(same.versionGaps.length, 0);
+  assert.equal(same.metrics.messageMatch, 0.5);
+});
+
 test("converts ClickHouse byte positions to UTF-16 offsets", () => {
   assert.equal(utf16Offset("SELECT 1", 1), 0);
   assert.equal(utf16Offset("SELECT 'é', (", 14), 12);

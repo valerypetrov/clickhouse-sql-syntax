@@ -18,8 +18,8 @@ import { stringLiteralValue } from "./literals.js";
 import { base, Expected, isWordChar, kw, kwQuiet, lookahead, P, T, tok } from "./state.js";
 
 const INTEGER_TYPE_NAMES = new Set([
-  "INT8", "INT16", "INT32", "INT64", "INT128", "INT256", "UINT8", "UINT16", "UINT32", "UINT64", "UINT128",
-  "UINT256", "TINYINT", "SMALLINT", "MEDIUMINT", "INT", "INTEGER", "BIGINT", "INT1",
+  "INT8", "INT16", "INT32", "INT64", "INT128", "INT256", "INT512", "UINT8", "UINT16", "UINT32", "UINT64", "UINT128",
+  "UINT256", "UINT512", "TINYINT", "SMALLINT", "MEDIUMINT", "INT", "INTEGER", "BIGINT", "INT1",
 ]);
 
 /** Words that a column declaration reads before the type, and bareword literals, so they cannot be type names. */
@@ -300,10 +300,10 @@ function numeralReader(type: Ast, nullable: { value: boolean }): "none" | "decim
     if (name === "NULLABLE") nullable.value = true;
     return numeralReader(type.children[0]!, nullable);
   }
-  if (["DECIMAL", "DECIMAL32", "DECIMAL64", "DECIMAL128", "DECIMAL256", "DEC", "NUMERIC", "FIXED"].includes(name))
+  if (["DECIMAL", "DECIMAL32", "DECIMAL64", "DECIMAL128", "DECIMAL256", "DECIMAL512", "DEC", "NUMERIC", "FIXED"].includes(name))
     return "decimal";
-  if (name === "INT128" || name === "INT256") return "signed";
-  if (name === "UINT128" || name === "UINT256") return "unsigned";
+  if (name === "INT128" || name === "INT256" || name === "INT512") return "signed";
+  if (name === "UINT128" || name === "UINT256" || name === "UINT512") return "unsigned";
   return "none";
 }
 

@@ -1141,13 +1141,11 @@ export function parseCreateRowPolicyQuery(p: P): Ast | null {
   });
 }
 
-/** ParserCreateMaskingPolicy: CREATE|ALTER|ATTACH MASKING POLICY name ON table UPDATE ... [WHERE ...] [TO ...] [PRIORITY n]. */
+/** ParserCreateMaskingPolicy: CREATE|ALTER MASKING POLICY name ON table UPDATE ... [WHERE ...] [TO ...] [PRIORITY n]. */
 export function parseCreateMaskingPolicyQuery(p: P): Ast | null {
   return base(p, "CREATE MASKING POLICY or ALTER MASKING POLICY query", () => {
-    let attach = false;
     let alter = false;
-    if (kw(p, "ATTACH MASKING POLICY")) attach = true;
-    else if (kw(p, "ALTER MASKING POLICY")) alter = true;
+    if (kw(p, "ALTER MASKING POLICY")) alter = true;
     else if (!kw(p, "CREATE MASKING POLICY")) return null;
     parseIfExistsOrReplace(p, alter);
     if (parseIdentifierOrStringLiteral(p) === null) return null;
@@ -1163,14 +1161,26 @@ export function parseCreateMaskingPolicyQuery(p: P): Ast | null {
       if (alter && once("rename", () => parseRenameTo(p))) continue;
       if (once("update", () => attempt(p, () => kw(p, "UPDATE") && parseList(p, () => parseAssignment(p), undefined, false)) !== null))
         continue;
-      if (once("where", () => attempt(p, () => kw(p, "WHERE") && parseExpression(p)) !== null)) continue;
+      if (
+        once("where", () =>
+          attempt(p, () => {
+            if (!kw(p, "WHERE")) return null;
+            const condition = parseExpression(p);
+            /// A top-level alias is rejected here, as ParserCreateMaskingPolicy does; a nested one is fine.
+            if (condition?.alias) p.fail("Top-level aliases are not allowed in masking policy WHERE conditions.");
+            return condition;
+          }) !== null,
+        )
+      )
+        continue;
       if (once("roles", () => parseToRoles(p))) continue;
       if (
         once("priority", () =>
           attempt(p, () => {
             if (!kw(p, "PRIORITY")) return false;
-            const priority = parseNumber(p);
-            return priority?.value?.t === "UInt64";
+            const priority = parseNumber(p)?.value;
+            /// The priority is stored as Int64; compare the exact integer, since number rounds 2^63-1 up to 2^63.
+            return priority?.t === "UInt64" && (priority.big ?? BigInt(priority.v)) <= 2n ** 63n - 1n;
           }) !== null,
         )
       )
@@ -1183,7 +1193,7 @@ export function parseCreateMaskingPolicyQuery(p: P): Ast | null {
       break;
     }
     if (!seen.has("cluster")) parseOnCluster(p);
-    if (!seen.has("update") && !alter && !attach) return null;
+    if (!seen.has("update") && !alter) return null;
     return new Ast("CreateMaskingPolicyQuery");
   });
 }
@@ -1503,7 +1513,7 @@ export function parseSetRoleQuery(p: P): Ast | null {
 export function parseExecuteAsQuery(p: P, parseSubquery: () => Ast | null): Ast | null {
   return base(p, "EXECUTE AS query", () => {
     if (!kw(p, "EXECUTE AS")) return null;
-    if (!parseUserNameWithHost(p, false)) return null;
+    if (!parseUserNameWithHost(p, true)) return null;
     return new Ast("ExecuteAsQuery").set("subquery", parseSubquery());
   });
 }

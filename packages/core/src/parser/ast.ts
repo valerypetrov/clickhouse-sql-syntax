@@ -3,11 +3,11 @@
  * when it decides whether a query is valid, not a full AST.
  */
 
-/** A literal value, typed like ClickHouse's Field. */
+/** A literal value, typed like ClickHouse's Field; big keeps the exact integer behind v. */
 export type Lit =
   | { t: "Null" }
   | { t: "Bool"; v: boolean }
-  | { t: "UInt64" | "Int64" | "Float64"; v: number }
+  | { t: "UInt64" | "Int64" | "Float64"; v: number; big?: bigint }
   | { t: "String"; v: string }
   | { t: "Array" | "Tuple" | "Map"; v: Lit[] };
 

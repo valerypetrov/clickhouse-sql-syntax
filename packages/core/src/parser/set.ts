@@ -12,17 +12,28 @@ import {
 import { parseFunction } from "./expression.js";
 import { base, kw, P, T, tok, tokQuiet } from "./state.js";
 
-/** ParserLiteralOrMap: a literal or {'key': 'value', ...}. */
+/** Whether the value is written as a call of the function `map`; the name is case-sensitive. */
+function isMapFunction(p: P): boolean {
+  return p.kind() === T.BareWord && p.text() === "map" && p.kindAt(p.i + 1) === T.OpeningRoundBracket;
+}
+
+/** ParserLiteralOrMap: a literal, {'key': 'value', ...} or map('key', 'value', ...). */
 function parseLiteralOrMap(p: P): Ast | null {
   return base(p, "literal or map", () => {
     const value = parseLiteral(p);
     if (value) return value;
-    if (!tok(p, T.OpeningCurlyBrace)) return null;
+    let closing = T.ClosingCurlyBrace;
+    let separator = T.Colon;
+    if (isMapFunction(p)) {
+      p.i += 2;
+      closing = T.ClosingRoundBracket;
+      separator = T.Comma;
+    } else if (!tok(p, T.OpeningCurlyBrace)) return null;
     let empty = true;
-    while (!tok(p, T.ClosingCurlyBrace)) {
+    while (!tok(p, closing)) {
       if (!empty && !tok(p, T.Comma)) return null;
       if (!parseStringLiteral(p)) return null;
-      if (!tok(p, T.Colon)) return null;
+      if (!tok(p, separator)) return null;
       if (!parseStringLiteral(p)) return null;
       empty = false;
     }
@@ -37,7 +48,8 @@ export function parseNameValuePair(p: P): boolean {
   p.mark(begin, "setting");
   if (!tok(p, T.Equals)) return false;
   const beforeFunction = p.i;
-  const fn = parseFunction(p);
+  // map(...) is read by parseLiteralOrMap, not as a function, so its mistakes are reported in place.
+  const fn = isMapFunction(p) ? null : parseFunction(p);
   if (fn && fn.name === "disk") return true;
   p.restore(beforeFunction);
   return parseLiteralOrMap(p) !== null;
@@ -83,7 +95,7 @@ export function parseSetting(p: P, shorthand: boolean): "setting" | "parameter" 
   if (!hasEquals) return "setting";
   if (kw(p, "DEFAULT")) return "default";
   const beforeFunction = p.i;
-  const fn = parseFunction(p);
+  const fn = isMapFunction(p) ? null : parseFunction(p);
   if (fn && fn.name === "disk") return "setting";
   p.restore(beforeFunction);
   if (parseSubstitution(p)) return "substitution";
