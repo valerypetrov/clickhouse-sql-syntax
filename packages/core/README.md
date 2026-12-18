@@ -8,7 +8,7 @@ in TypeScript with no runtime dependencies.
 It is not on npm. Each version is on git as the tag `core-v<version>`, built and ready to install:
 
 ```sh
-npm install git+https://github.com/valerypetrov/clickhouse-sql-syntax.git#core-v0.5.0
+npm install git+https://github.com/valerypetrov/clickhouse-sql-syntax.git#core-v0.6.0
 ```
 
 ## API

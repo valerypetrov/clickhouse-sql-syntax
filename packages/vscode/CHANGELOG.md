@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+- The parser follows ClickHouse master a77235e (27.1): the SHUFFLE pipe operator and
+  the SHUFFLE clause after FROM, FETCH without ORDER BY, LOCAL before JOIN and the
+  parse depth limit are recognized, and the generated name, keyword and engine lists
+  are regenerated from master.
+- Checks run with ClickHouse's own max_query_size, implicit_select and dialect, and
+  error messages match an official build, with the version stripped from them.
+
 ## 0.5.0
 
 - More values that ClickHouse refuses are marked: maps given to numbers and booleans, size suffixes and `inf` in float
