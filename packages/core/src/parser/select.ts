@@ -463,8 +463,11 @@ function parseLimitClauses(p: P, node: Ast, hasOrderBy: boolean): boolean {
   }
   if (kw(p, "LIMIT")) {
     if (!limitByLength || limitLength || limitRange) return false;
-    if (!parseLimitRange(p, node)) {
+    if (parseLimitRange(p, node)) {
+      limitRange = true;
+    } else {
       if (!(length = parseExpressionWithOptionalAlias(p, false))) return false;
+      limitLength = true;
       if (tok(p, T.Comma)) {
         offset = length;
         if (!(length = parseExpressionWithOptionalAlias(p, false))) return false;
@@ -472,16 +475,22 @@ function parseLimitClauses(p: P, node: Ast, hasOrderBy: boolean): boolean {
         if (!(offset = parseExpressionWithOptionalAlias(p, false))) return false;
       }
       if (kw(p, "WITH TIES")) withTies = true;
-      parseLimitRange(p, node);
+      if (parseLimitRange(p, node)) limitRange = true;
     }
+  } else if (kw(p, "OFFSET")) {
+    // A query-level OFFSET after LIMIT BY: how `DISTINCT ON (x) ... OFFSET k` is formatted.
+    if (!limitByLength || limitLength || offset || limitRange) return false;
+    if (!(offset = parseExpressionWithOptionalAlias(p, false))) return false;
   }
   if (!hasOrderBy && withTies) p.failOther("Can not use WITH TIES without ORDER BY", p.i - 1);
+  // There is no syntax for an offset without a length next to a range.
+  if (offset && !limitLength && limitRange) p.failOther("OFFSET is not supported together with LIMIT AFTER/UNTIL");
   node.set("limit_length", length).set("limit_offset", offset);
   node.set("limit_by_length", byLength).set("limit_by_offset", byOffset);
   return true;
 }
 
-/** ParserWithElement: name [(aliases)] AS [MATERIALIZED] (subquery), or expr AS name. */
+/** ParserWithElement: name [(aliases)] [USING KEY (keys)] AS [MATERIALIZED] (subquery), or expr AS name. */
 export function parseWithElement(p: P): Ast | null {
   return base(p, "WITH element", () => {
     const begin = p.i;
@@ -489,6 +498,7 @@ export function parseWithElement(p: P): Ast | null {
     if (ident && p.kindAt(begin) === T.BareWord && ident.name.toLowerCase() === "select") return null;
     p.restore(begin);
     let columns: [number, number] | undefined;
+    let keys: [number, number] | undefined;
     const isCte =
       parseIdentifier(p) !== null &&
       (() => {
@@ -498,13 +508,17 @@ export function parseWithElement(p: P): Ast | null {
         columns = [first, p.i - 1];
         return tok(p, T.ClosingRoundBracket);
       })() &&
+      parseUsingKey(p, (range) => (keys = range)) &&
       kw(p, "AS");
     if (isCte) {
       const materialized = kw(p, "MATERIALIZED");
       const subquery = parseSubquery(p);
       if (subquery) {
         const flag = materialized ? "materialized" : "cte";
-        p.names?.add("with", begin, p.i - 1, columns ? { name: [begin, begin], part: columns, flag } : { name: [begin, begin], flag });
+        const extra: { name: [number, number]; flag: string; part?: [number, number]; keys?: [number, number] } = { name: [begin, begin], flag };
+        if (columns) extra.part = columns;
+        if (keys) extra.keys = keys;
+        p.names?.add("with", begin, p.i - 1, extra);
         return new Ast("WithElement").set("subquery", subquery);
       }
     }
@@ -513,6 +527,19 @@ export function parseWithElement(p: P): Ast | null {
     if (node) p.names?.add("with", begin, p.i - 1, { flag: "expr" });
     return node;
   });
+}
+
+/** [USING KEY (key1, key2, ...)] that switches a recursive CTE to keyed evaluation; the list range goes to `onKeys`. */
+function parseUsingKey(p: P, onKeys?: (range: [number, number]) => void): boolean {
+  if (!kw(p, "USING")) return true;
+  if (!kw(p, "KEY")) return false;
+  if (!tok(p, T.OpeningRoundBracket)) return false;
+  const first = p.i;
+  if (!parseList(p, () => parseIdentifier(p), undefined, false)) return false;
+  const last = p.i - 1;
+  if (!tok(p, T.ClosingRoundBracket)) return false;
+  onKeys?.([first, last]);
+  return true;
 }
 
 /** ParserTablesInSelectQuery: a table expression followed by joins. */
@@ -787,12 +814,14 @@ function parseCursorObject(p: P): boolean {
   return true;
 }
 
-/** ParserStreamSettings: [BOUNDED] [UNORDERED] [CURSOR {...}] [WATERMARK FOR col AS expr [IDLE TIMEOUT ...]]. */
+/** ParserStreamSettings: [BOUNDED] [UNORDERED] [CURSOR {...} | TAIL] [WATERMARK ...] [TUMBLE ... | HOP ...]. */
 function parseStreamSettings(p: P): Ast | null {
   return base(p, "STREAM Settings", () => {
     kw(p, "BOUNDED");
     kw(p, "UNORDERED");
-    if (kw(p, "CURSOR") && !parseCursorObject(p)) return null;
+    if (kw(p, "CURSOR")) {
+      if (!parseCursorObject(p)) return null;
+    } else kw(p, "TAIL");
     let watermark: Ast | null = null;
     if (kw(p, "WATERMARK")) {
       if (!kw(p, "FOR")) return null;
@@ -801,13 +830,25 @@ function parseStreamSettings(p: P): Ast | null {
       watermark = parseExpression(p);
       if (!watermark) return null;
       if (kw(p, "IDLE TIMEOUT")) {
-        if (!kw(p, "INTERVAL")) return null;
-        if (!parseUnsignedInteger(p)) return null;
-        if (parseIntervalKind(p) === null) return null;
+        if (!parseWindowInterval(p)) return null;
       }
+    }
+    if (kw(p, "TUMBLE")) {
+      if (!parseWindowInterval(p)) return null;
+    } else if (kw(p, "HOP")) {
+      if (!parseWindowInterval(p)) return null;
+      if (!kw(p, "EVERY")) return null;
+      if (!parseWindowInterval(p)) return null;
     }
     return new Ast("StreamSettings").set("watermark", watermark);
   });
+}
+
+/** INTERVAL n kind, as TUMBLE, HOP and WATERMARK ... IDLE TIMEOUT take it. */
+function parseWindowInterval(p: P): boolean {
+  if (!kw(p, "INTERVAL")) return false;
+  if (!parseUnsignedInteger(p)) return false;
+  return parseIntervalKind(p) !== null;
 }
 
 /** A query made by a pipe operator: one SELECT inside a union. */

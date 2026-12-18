@@ -10,7 +10,7 @@ export type NameMarkKind =
   | "query"
   /** SELECTs joined by UNION and the like; the flag "pipe" marks pipe operators. */
   | "union"
-  /** A WITH element: a CTE named `name` (flag "cte") with column names `part`, or an expression (flag "expr"). */
+  /** A WITH element: a CTE named `name` (flag "cte") with column names `part` and key columns `keys`, or an expression (flag "expr"). */
   | "with"
   /** A table expression; the flag tells its source, `alias` its alias and `part` its column names. */
   | "table"
@@ -44,6 +44,7 @@ export interface NameMark {
   end: number;
   name?: [number, number];
   part?: [number, number];
+  keys?: [number, number];
   alias?: [number, number];
   flag?: string;
 }
@@ -58,6 +59,7 @@ interface Pending {
   range: Range;
   name?: Range;
   part?: Range;
+  keys?: Range;
   alias?: Range;
   flag?: string;
 }
@@ -92,6 +94,7 @@ export class NameMarks {
       const result: NameMark = { kind: mark.kind, start, end };
       if (mark.name) result.name = offsets(mark.name);
       if (mark.part) result.part = offsets(mark.part);
+      if (mark.keys) result.keys = offsets(mark.keys);
       if (mark.alias) result.alias = offsets(mark.alias);
       if (mark.flag) result.flag = mark.flag;
       return result;

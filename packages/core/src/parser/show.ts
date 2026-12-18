@@ -3,7 +3,7 @@
  * ParserShowIndexesQuery.cpp, ParserTablePropertiesQuery.cpp, ParserDescribeTableQuery.cpp and friends.
  */
 import { Ast } from "./ast.js";
-import { parseIdentifierOrStringLiteral } from "./common.js";
+import { parseDatabaseAndTableAsAST, parseIdentifierOrStringLiteral } from "./common.js";
 import { parseCompoundIdentifier, parseIdentifier, parseLiteral, parseStringLiteral } from "./elements.js";
 import { parseExpressionWithOptionalAlias } from "./expression.js";
 import { parseSelectWithUnionQuery, parseTableExpression } from "./select.js";
@@ -57,7 +57,8 @@ export function parseShowTablesQuery(p: P): Ast | null {
 /** {FROM|IN} table [{FROM|IN} db], as in SHOW COLUMNS and SHOW INDEXES. */
 function parseShowSource(p: P): boolean {
   if (!kw(p, "FROM") && !kw(p, "IN")) return false;
-  const table = parseCompoundIdentifier(p);
+  // A table name here carries no JSON subcolumns, parameters or UUID.
+  const table = parseCompoundIdentifier(p, true, false, false);
   if (!table) return false;
   if (table.parts!.length === 1 && (kw(p, "FROM") || kw(p, "IN")) && !parseIdentifier(p)) return false;
   return true;
@@ -147,10 +148,7 @@ export function parseTablePropertiesQuery(p: P): Ast | null {
       if (!temporary) kw(p, "TEMPORARY");
       if (!kw(p, "TABLE")) kw(p, "DICTIONARY");
     }
-    const begin = p.i;
-    if (!parseIdentifier(p, true)) return null;
-    if (tok(p, T.Dot) && !parseIdentifier(p, true)) return null;
-    p.names?.add("object", begin, p.i - 1);
+    if (!parseDatabaseAndTableAsAST(p)) return null;
     return new Ast("ShowQuery");
   });
 }

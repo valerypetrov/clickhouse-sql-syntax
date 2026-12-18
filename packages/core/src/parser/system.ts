@@ -22,7 +22,7 @@ const TYPES = [
   "CLEAR UNCOMPRESSED CACHE", "CLEAR INDEX MARK CACHE", "CLEAR INDEX UNCOMPRESSED CACHE",
   "CLEAR VECTOR SIMILARITY INDEX CACHE", "CLEAR TEXT INDEX TOKENS CACHE", "CLEAR TEXT INDEX HEADER CACHE",
   "CLEAR TEXT INDEX POSTINGS CACHE", "CLEAR TEXT INDEX CACHES", "CLEAR COLUMNS CACHE", "CLEAR MMAP CACHE",
-  "CLEAR QUERY CONDITION CACHE", "CLEAR ENCRYPTION HEADERS CACHE", "CLEAR QUERY CACHE",
+  "CLEAR QUERY CONDITION CACHE", "CLEAR AI CALL RESULT CACHE", "CLEAR ENCRYPTION HEADERS CACHE", "CLEAR QUERY CACHE",
   "CLEAR COMPILED EXPRESSION CACHE", "CLEAR ICEBERG METADATA CACHE", "CLEAR PAIMON METADATA CACHE",
   "CLEAR PARQUET METADATA CACHE", "CLEAR POINT IN POLYGON CACHE", "CLEAR FILESYSTEM CACHE",
   "CLEAR DISTRIBUTED CACHE", "CLEAR DISK METADATA CACHE", "CLEAR PAGE CACHE", "CLEAR SCHEMA CACHE",
@@ -56,7 +56,7 @@ const CACHE_ALIASES = [
   "DNS CACHE", "CONNECTIONS CACHE", "MARK CACHE", "PRIMARY INDEX CACHE", "STATISTICS CACHE", "UNCOMPRESSED CACHE",
   "INDEX MARK CACHE", "INDEX UNCOMPRESSED CACHE", "VECTOR SIMILARITY INDEX CACHE", "TEXT INDEX TOKENS CACHE",
   "TEXT INDEX HEADER CACHE", "TEXT INDEX POSTINGS CACHE", "TEXT INDEX CACHES", "COLUMNS CACHE", "MMAP CACHE",
-  "QUERY CONDITION CACHE", "ENCRYPTION HEADERS CACHE", "QUERY CACHE", "COMPILED EXPRESSION CACHE",
+  "QUERY CONDITION CACHE", "AI CALL RESULT CACHE", "ENCRYPTION HEADERS CACHE", "QUERY CACHE", "COMPILED EXPRESSION CACHE",
   "ICEBERG METADATA CACHE", "PAIMON METADATA CACHE", "PARQUET METADATA CACHE", "POINT IN POLYGON CACHE",
   "FILESYSTEM CACHE", "DISTRIBUTED CACHE", "DISK METADATA CACHE", "PAGE CACHE", "SCHEMA CACHE",
   "FORMAT SCHEMA CACHE", "AVRO SCHEMA CACHE", "TIME SERIES CACHES", "S3 CLIENT CACHE",
@@ -116,7 +116,7 @@ function parseDropReplica(p: P, database: boolean): boolean {
   if (kw(p, "DATABASE")) {
     if (!parseIdentifier(p)) return false;
   } else if (!database && kw(p, "TABLE")) {
-    parseDatabaseAndTableAsAST(p);
+    if (!parseDatabaseAndTableAsAST(p)) return false;
   } else if (kw(p, "ZKPATH")) {
     const path = parseStringLiteral(p);
     if (!path) return false;
@@ -402,7 +402,8 @@ function parseSystemBody(p: P, type: string, node: Ast): boolean {
     case "CLEAR QUERY CACHE": {
       if (kw(p, "TAG")) {
         const tag = parseLiteral(p);
-        if (tag) requireLiteralType(p, tag, "String");
+        if (!tag) return false;
+        requireLiteralType(p, tag, "String");
       }
       return parseOnCluster(p);
     }
@@ -410,12 +411,26 @@ function parseSystemBody(p: P, type: string, node: Ast): boolean {
       const name = parseLiteral(p);
       if (name) {
         requireLiteralType(p, name, "String");
-        if (kw(p, "KEY") && parseIdentifier(p) && kw(p, "OFFSET")) {
-          const offset = parseLiteral(p);
-          if (offset) requireLiteralType(p, offset, "UInt64");
+        // An empty cache name means "all caches", which would silently ignore KEY and OFFSET.
+        if (kw(p, "KEY")) {
+          if (name.value!.t === "String" && name.value!.v === "") return false;
+          if (!parseIdentifier(p)) return false;
+          if (kw(p, "OFFSET")) {
+            const offset = parseLiteral(p);
+            if (!offset) return false;
+            requireLiteralType(p, offset, "UInt64");
+          }
         }
       }
       return parseOnCluster(p);
+    }
+    case "CLEAR VECTOR SIMILARITY INDEX CACHE": {
+      if (!parseOnCluster(p)) return false;
+      if (kw(p, "FOR")) {
+        if (!kw(p, "TABLE")) return false;
+        if (!parseDatabaseAndTableAsAST(p)) return false;
+      }
+      return true;
     }
     case "CLEAR DISTRIBUTED CACHE": {
       if (!kw(p, "CONNECTIONS")) {
@@ -430,15 +445,20 @@ function parseSystemBody(p: P, type: string, node: Ast): boolean {
       return parseOnCluster(p);
     }
     case "CLEAR SCHEMA CACHE":
-      return !kw(p, "FOR") || ["FILE", "S3", "HDFS", "URL", "AZURE"].some((storage) => kw(p, storage));
+      return !kw(p, "FOR") || ["FILE", "S3", "HDFS", "URL", "AZURE", "GCS"].some((storage) => kw(p, storage));
     case "CLEAR FORMAT SCHEMA CACHE":
       return !kw(p, "FOR") || kw(p, "Protobuf") || kw(p, "Files");
     case "UNFREEZE":
       return kw(p, "WITH NAME") && parseStringLiteral(p) !== null;
-    case "UNLOCK SNAPSHOT":
+    case "UNLOCK SNAPSHOT": {
       if (!parseStringLiteral(p)) return false;
-      if (kw(p, "FROM")) node.set("backup_source", parseIdentifierWithOptionalParameters(p));
+      if (kw(p, "FROM")) {
+        const source = parseIdentifierWithOptionalParameters(p);
+        if (!source) return false;
+        node.set("backup_source", source);
+      }
       return true;
+    }
     case "START LISTEN":
     case "STOP LISTEN":
       return parseListen(p);

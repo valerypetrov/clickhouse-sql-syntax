@@ -27,8 +27,8 @@ describe("ALTER", () => {
   ]);
 
   rejects([
-    ["ALTER TABLE t MODIFY SETTING index_granularity = 1024, RESET SETTING max_parts", 61, "Maybe you meant: SETTINGS. Expected one of: token sequence, Dot, token, Equals, Comma, INTO OUTFILE…"],
-    ["ALTER TABLE t", 13, "Expected one of: ON, a list of ALTER commands, ALTER command, ADD COLUMN, RENAME COLUMN, MATERIALIZE…"],
+    ["ALTER TABLE t MODIFY SETTING index_granularity = 1024, RESET SETTING max_parts", 61, "Maybe you meant: SETTINGS. Expected one of: token sequence, Dot, token, Equals, ON LOCAL GROUP, Comma, INTO OUTFILE…"],
+    ["ALTER TABLE t", 13, "Expected one of: token, Dot, ON, a list of ALTER commands, ALTER command, ADD COLUMN, RENAME COLUMN, MATERIALIZE…"],
     ["ALTER TABLE t ADD COLUMN", 24, "Expected one of: IF NOT EXISTS, column declaration, compound identifier, identifier"],
     ["ALTER TABLE t DROP", 18, "Expected one of: PARTITION, PART, DETACHED PARTITION, DETACHED PART, COLUMN, INDEX, STATISTICS, PROJECTION, CONSTRAINT"],
     ["ALTER TABLE t MODIFY COLUMN a UInt8 REMOVE DEFAULT", 43, "Cannot specify column properties before 'REMOVE'"],
@@ -36,7 +36,7 @@ describe("ALTER", () => {
     ["ALTER TABLE t UPDATE WHERE 1", 27, "Expected one of: token, Equals"],
     ["ALTER TABLE t MOVE PARTITION 1 TO 'd'", 34, "Expected one of: DISK, VOLUME, TABLE"],
     ["ALTER TABLE t UNFREEZE", 22, "Expected one of: PARTITION, WITH"],
-    ["ALTER TABLE t, DROP COLUMN a", 13, "Expected one of: ON, a list of ALTER commands, ALTER command, ADD COLUMN, RENAME COLUMN, MATERIALIZE…"],
+    ["ALTER TABLE t, DROP COLUMN a", 13, "Expected one of: token, Dot, ON, a list of ALTER commands, ALTER command, ADD COLUMN, RENAME COLUMN, MATERIALIZE…"],
     ["ALTER t DROP COLUMN a", 6, "Expected one of: TABLE, TEMPORARY TABLE, DATABASE, USER, ROLE, QUOTA, POLICY, ROW POLICY, MASKING PO…"],
   ]);
 });

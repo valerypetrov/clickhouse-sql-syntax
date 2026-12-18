@@ -145,8 +145,8 @@ function readUnsigned(digits: string, base: number, negative: boolean): Lit | un
   const value = body === "" ? 0n : BigInt((base === 16 ? "0x" : base === 2 ? "0b" : "") + body);
   if (value > UINT64_MAX) return undefined;
   if (negative && value > INT64_MIN_ABS) return undefined;
-  if (negative && value !== 0n) return { t: "Int64", v: -Number(value) };
-  return { t: "UInt64", v: Number(value) };
+  if (negative && value !== 0n) return { t: "Int64", v: -Number(value), big: -value };
+  return { t: "UInt64", v: Number(value), big: value };
 }
 
 const MAX_LENGTH_OF_NUMBER = 319;

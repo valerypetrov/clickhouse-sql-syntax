@@ -67,29 +67,40 @@ function parseComment(p: P): boolean {
 }
 
 /** ParserSQLSecurity: DEFINER = user and SQL SECURITY DEFINER|INVOKER|NONE, in either order. */
-export function parseSQLSecurity(p: P): Ast | null {
-  return base(p, "sql security", () => {
-    let definer = false;
-    let type = "";
-    for (;;) {
-      if (!definer && kw(p, "DEFINER")) {
-        tok(p, T.Equals);
-        if (!kw(p, "CURRENT_USER") && !parseUserNameWithHost(p, false)) return null;
-        definer = true;
-        continue;
-      }
-      if (!type && kw(p, "SQL SECURITY")) {
-        if (kw(p, "DEFINER")) type = "DEFINER";
-        else if (kw(p, "INVOKER")) type = "INVOKER";
-        else if (kw(p, "NONE")) type = "NONE";
-        else return null;
-        continue;
-      }
-      break;
+function parseSQLSecurityImpl(p: P): Ast | null {
+  let definer = false;
+  let type = "";
+  for (;;) {
+    if (!definer && kw(p, "DEFINER")) {
+      tok(p, T.Equals);
+      if (!kw(p, "CURRENT_USER") && !parseUserNameWithHost(p, false)) return null;
+      definer = true;
+      continue;
     }
-    if (!type && !definer) return null;
-    return new Ast("SQLSecurity");
-  });
+    if (!type && kw(p, "SQL SECURITY")) {
+      if (kw(p, "DEFINER")) type = "DEFINER";
+      else if (kw(p, "INVOKER")) type = "INVOKER";
+      else if (kw(p, "NONE")) type = "NONE";
+      else return null;
+      continue;
+    }
+    break;
+  }
+  if (!type && !definer) return null;
+  return new Ast("SQLSecurity");
+}
+
+export function parseSQLSecurity(p: P): Ast | null {
+  return base(p, "sql security", () => parseSQLSecurityImpl(p));
+}
+
+/** ParserSQLSecurity as the dictionary and handler call it: optional, and the position stays on failure. */
+export function parseSQLSecurityOptional(p: P): void {
+  p.expect("sql security");
+  const depth = p.depth;
+  p.increaseDepth();
+  parseSQLSecurity(p);
+  p.depth = depth;
 }
 
 export interface ColumnOptions {
@@ -318,7 +329,7 @@ export function parseStatisticsDeclaration(p: P): Ast | null {
 /** ParserStatisticsDeclarationWithoutTypes: columns. */
 export function parseStatisticsDeclarationWithoutTypes(p: P): Ast | null {
   return base(p, "statistics declaration", () =>
-    parseList(p, () => parseIdentifier(p), undefined, false) ? new Ast("StatisticsDeclaration") : null,
+    parseList(p, () => parseIdentifier(p, true), undefined, false) ? new Ast("StatisticsDeclaration") : null,
   );
 }
 
@@ -1097,6 +1108,8 @@ function parseCreateDictionaryQuery(p: P): Ast | null {
       tok(p, T.Comma);
       if (!tok(p, T.ClosingRoundBracket)) return null;
       if (!keep(node, "dictionary", parseDictionary(p))) return null;
+      // The result is optional here, as in ParserCreateDictionaryQuery; a partial match keeps the position.
+      parseSQLSecurityOptional(p);
     }
     parseComment(p);
     rejectNilUuid(p, attach, name);

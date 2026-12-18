@@ -85,6 +85,8 @@ export class P {
   e = new Expected();
   depth = 0;
   backtracks = 0;
+  /** Set while speculatively parsing an expression list inside the column-named-from lookahead. */
+  inColumnNamedFromLookahead = false;
   /** Where the roles of consumed words go, when someone asked for them. */
   roles?: Roles;
   /** Where the names analysis marks go, along with the roles. */

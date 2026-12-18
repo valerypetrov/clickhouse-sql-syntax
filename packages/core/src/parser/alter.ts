@@ -38,8 +38,9 @@ export function parseStringAndSubstitution(p: P): Ast | null {
   return base(p, "ParserStringAndSubstitution", () => parseStringLiteral(p) ?? parseSubstitution(p));
 }
 
+/** ParserAlterQuery's parser_name: a compound identifier that may start with a {name:Type} parameter. */
 function parseName(p: P): boolean {
-  return parseCompoundIdentifier(p) !== null;
+  return parseCompoundIdentifier(p, false, true) !== null;
 }
 
 /** [IN PARTITION p]. */
@@ -220,8 +221,17 @@ function tableCommands(p: P, command: Ast): Command[] {
     ["REMOVE TTL", () => true],
     ["MATERIALIZE TTL", inPartition],
     ["REWRITE PARTS", inPartition],
-    ["MODIFY SETTING", () => parseSetQuery(p, true, true, "alter") !== null],
-    ["RESET SETTING", () => parseResetList(p, "reset")],
+    ["MODIFY SETTING", () => {
+      if (parseSetQuery(p, true, true, "alter") === null) return false;
+      // ON LOCAL GROUP is optional, as in ParserAlterQuery.
+      kw(p, "ON LOCAL GROUP");
+      return true;
+    }],
+    ["RESET SETTING", () => {
+      if (!parseResetList(p, "reset")) return false;
+      kw(p, "ON LOCAL GROUP");
+      return true;
+    }],
     ["MODIFY QUERY", () => keep(command, "select", parseSelectWithUnionQuery(p))],
   ];
 }

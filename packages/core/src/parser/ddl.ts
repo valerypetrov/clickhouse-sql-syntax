@@ -4,7 +4,7 @@
  */
 import { Ast, func, keep } from "./ast.js";
 import { parseCluster, parseDatabaseAndTableAsAST } from "./common.js";
-import { parseProjectionDeclarationBody } from "./create.js";
+import { parseProjectionDeclarationBody, parseSQLSecurityOptional } from "./create.js";
 import { parseDataType, parseNameTypePair } from "./datatype.js";
 import {
   parseCompoundIdentifier,
@@ -202,6 +202,30 @@ export function parseDropResourceQuery(p: P): Ast | null {
   return base(p, "DROP RESOURCE query", () => (parseDropNamed(p, "RESOURCE") ? new Ast("DropResourceQuery") : null));
 }
 
+/** ParserCreateIcebergWarehouseQuery: CREATE ICEBERG WAREHOUSE [IF NOT EXISTS] name SETTINGS name = value, ... */
+export function parseCreateIcebergWarehouseQuery(p: P): Ast | null {
+  return base(p, "CREATE ICEBERG WAREHOUSE query", () => {
+    if (!kw(p, "CREATE")) return null;
+    if (!kw(p, "ICEBERG WAREHOUSE")) return null;
+    kw(p, "IF NOT EXISTS");
+    if (!parseIdentifier(p)) return null;
+    if (!kw(p, "SETTINGS")) return null;
+    if (!parseNameValuePairs(p)) return null;
+    return new Ast("CreateIcebergWarehouseQuery");
+  });
+}
+
+/** ParserDropIcebergWarehouseQuery: DROP ICEBERG WAREHOUSE [IF EXISTS] name. */
+export function parseDropIcebergWarehouseQuery(p: P): Ast | null {
+  return base(p, "DROP ICEBERG WAREHOUSE query", () => {
+    if (!kw(p, "DROP")) return null;
+    if (!kw(p, "ICEBERG WAREHOUSE")) return null;
+    kw(p, "IF EXISTS");
+    if (!parseIdentifier(p)) return null;
+    return new Ast("DropIcebergWarehouseQuery");
+  });
+}
+
 /** ParserDropNamedCollectionQuery. */
 export function parseDropNamedCollectionQuery(p: P): Ast | null {
   return base(p, "DROP NAMED COLLECTION query", () =>
@@ -267,6 +291,8 @@ export function parseCreateHandlerQuery(p: P): Ast | null {
       if (!tok(p, T.ClosingRoundBracket)) return null;
     }
     if (kw(p, "TYPE") && !parseIdentifier(p)) return null;
+    // DEFINER and SQL SECURITY are optional here, as in ParserCreateHandlerQuery.
+    parseSQLSecurityOptional(p);
     const node = new Ast("CreateHandlerQuery");
     if (kw(p, "AS") && !keep(node, "query", parseQuery(p))) {
       if (!tok(p, T.OpeningRoundBracket)) return null;

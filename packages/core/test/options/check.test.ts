@@ -118,7 +118,7 @@ describe("checkOptions", () => {
     const table = (codec: string, type = "UInt64") => `CREATE TABLE t (x ${type} CODEC(${codec})) ENGINE = MergeTree ORDER BY x`;
     assert.deepEqual(problems(table("Zzz")), ["error: Unknown codec family: Zzz."]);
     assert.deepEqual(problems(table("ZSTD(23)")), ["error: ZSTD codec can't have level more than 22, given 23."]);
-    assert.deepEqual(problems(table("Delta(3), LZ4")), ["error: Delta value for delta codec can be 1, 2, 4 or 8, given 3."]);
+    assert.deepEqual(problems(table("Delta(3), LZ4")), ["error: Delta value for delta codec can be 1, 2, 4, 8, 16 or 32, given 3."]);
     assert.deepEqual(problems(table("T64('zz'), LZ4")), ["error: Wrong modification for T64: zz."]);
     assert.deepEqual(problems(table("FPC(30)", "Float64")), ["error: Codec 'FPC' level must be between 1 and 28."]);
     for (const ok of ["Delta(4), ZSTD(3)", "zstd", "LZ4HC(13)", "ZSTD(-1)", "Default", "GCD, LZ4", "T64('bit'), LZ4"]) assert.deepEqual(problems(table(ok)), [], ok);

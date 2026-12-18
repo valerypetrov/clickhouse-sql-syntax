@@ -39,13 +39,13 @@ describe("CREATE", () => {
     ["CREATE TABLE t (a UInt8 DEFAULT) ENGINE = Memory", 31, "Expected one of: lambda expression, CAST operator, NOT, INTERVAL, CASE, DATE, TIMESTAMP, tuple, coll…"],
     ["CREATE TABLE t (a UInt8) ENGINE = Memory COMMENT 'x' AS SELECT 1 COMMENT 'y'", 65, "Comment for a table cannot be specified both before and after AS; please use only one"],
     ["CREATE TABLE t (a UInt8, PRIMARY KEY 1) ENGINE = Memory", 38, "Expected one of: token, DoubleColon, OR, AND, IS NOT DISTINCT FROM, IS DISTINCT FROM, IS NOT UNKNOWN…"],
-    ["CREATE VIEW v", 13, "Expected one of: token sequence, Dot, token, UUID, ON, REFRESH, OpeningRoundBracket, sql security, DEFINER, SQL SECURITY, COMMENT, AS"],
+    ["CREATE VIEW v", 13, "Expected one of: token, Dot, UUID, ON, REFRESH, OpeningRoundBracket, sql security, DEFINER, SQL SECURITY, COMMENT, AS"],
     ["CREATE VIEW v AS", 16, "Expected one of: SELECT query, possibly with UNION, list of union elements, SELECT query, subquery…"],
     ["CREATE MATERIALIZED VIEW mv TO dst ENGINE = Memory AS SELECT 1", 35, "When creating a materialized view you can't declare both 'TO [db].[table]' and 'ENGINE'"],
     ["CREATE DICTIONARY d (id UInt64) PRIMARY KEY id SOURCE(CLICKHOUSE()) LIFETIME(xyz) LAYOUT(FLAT())", 80, "Expected one of: function, function name, compound identifier, identifier, literal, NULL, number, Bo…"],
     ["CREATE DATABASE", 15, "Expected one of: IF NOT EXISTS, identifier"],
     ["CREATE TABL t (a UInt8)", 7, "Maybe you meant: TABLE. Expected one of: TOKEN, OR REPLACE, TEMPORARY, TABLE, DATABASE, sql security…"],
     ["CREATE FUNCTION f AS", 20, "Expected lambda expression"],
-    ["CREATE INDEX i ON t", 19, "Expected one of: ON, index declaration in create index, token, OpeningRoundBracket, lambda expression"],
+    ["CREATE INDEX i ON t", 19, "Expected one of: token, Dot, ON, index declaration in create index, OpeningRoundBracket, lambda expression"],
   ]);
 });

@@ -19,7 +19,7 @@ describe("query parameters", () => {
   test("offers the data types and Identifier for a parameter of an expression", () => {
     const types = labels("SELECT {x:|", "data type");
     for (const type of ["UInt8", "String", "Array", "Nullable", "LowCardinality", "Identifier"]) assert.ok(types.includes(type), type);
-    assert.deepEqual(labels("SELECT {x:UInt|"), ["UInt128", "UInt16", "UInt256", "UInt32", "UInt64", "UInt8"]);
+    assert.deepEqual(labels("SELECT {x:UInt|"), ["UInt128", "UInt16", "UInt256", "UInt32", "UInt512", "UInt64", "UInt8"]);
   });
 
   test("offers the names of the file's parameters, then those of clickhouse-test", () => {

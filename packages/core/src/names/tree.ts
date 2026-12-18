@@ -46,6 +46,8 @@ export interface With extends Base {
   /** The CTE name, or undefined for `expr AS name`. */
   name?: Word;
   columns?: Word[];
+  /** The USING KEY columns of a keyed recursive CTE. */
+  keys?: Word[];
   materialized: boolean;
 }
 
@@ -190,7 +192,7 @@ export function buildStatement(sql: string, tokens: Token[], parsed: ParsedState
 /** The mark with offsets from the start of the text. */
 function moved(mark: NameMark, by: number): NameMark {
   const move = (range?: [number, number]): [number, number] | undefined => range && [range[0] + by, range[1] + by];
-  return { ...mark, start: mark.start + by, end: mark.end + by, name: move(mark.name), part: move(mark.part), alias: move(mark.alias) };
+  return { ...mark, start: mark.start + by, end: mark.end + by, name: move(mark.name), part: move(mark.part), keys: move(mark.keys), alias: move(mark.alias) };
 }
 
 /** The structure is not one this analysis follows. */
@@ -296,6 +298,7 @@ class Builder {
           kind: "with",
           name: mark.name ? this.word(mark.name[0]) : undefined,
           columns: mark.part ? this.names(mark.part) : undefined,
+          keys: mark.keys ? this.names(mark.keys) : undefined,
           materialized: mark.flag === "materialized",
         };
       case "table":

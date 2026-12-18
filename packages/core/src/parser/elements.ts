@@ -125,7 +125,7 @@ function parseArrayOfJsonAddition(p: P): number {
 const UUID_TEXT = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})$/i;
 
 /** ParserCompoundIdentifier: a.b.c, json.a.:Type, or db.table UUID '...'. */
-export function parseCompoundIdentifier(p: P, tableWithUuid = false, allowParam = false): Ast | null {
+export function parseCompoundIdentifier(p: P, tableWithUuid = false, allowParam = false, withUuid = tableWithUuid): Ast | null {
   return base(p, "compound identifier", () => {
     const first = p.i;
     const parts: string[] = [];
@@ -135,7 +135,8 @@ export function parseCompoundIdentifier(p: P, tableWithUuid = false, allowParam 
     let begin = p.i;
     for (;;) {
       const element = parseIdentifier(p, allowParam);
-      if (!element) {
+      // A parameter is not a part after a special delimiter; the delimiter is rolled back with it.
+      if (!element || (special !== "" && element.has("param"))) {
         if (isFirst) return null;
         p.restore(begin);
         break;
@@ -144,7 +145,7 @@ export function parseCompoundIdentifier(p: P, tableWithUuid = false, allowParam 
         parts.push(`${special}\`${element.name}\``);
       } else {
         parts.push(element.name);
-        if (!isFirst) {
+        if (!isFirst && !tableWithUuid) {
           const level = parseArrayOfJsonAddition(p);
           if (level) parts.push(":`" + "Array(".repeat(level) + "JSON" + ")".repeat(level) + "`");
         }
@@ -152,10 +153,17 @@ export function parseCompoundIdentifier(p: P, tableWithUuid = false, allowParam 
       if (parts[parts.length - 1] === "") hasParam = true;
       isFirst = false;
       begin = p.i;
-      if (tokSeq(p, [T.Dot, T.Colon])) special = ":";
-      else if (tokSeq(p, [T.Dot, T.Caret])) special = "^";
-      else if (tokSeq(p, [T.Dot, T.At])) special = "@";
-      else if (tok(p, T.Dot)) special = "";
+      // A table name forbids JSON subcolumns, so only the plain dot is a delimiter there.
+      if (!tableWithUuid) {
+        if (tokSeq(p, [T.Dot, T.Colon])) special = ":";
+        else if (tokSeq(p, [T.Dot, T.Caret])) special = "^";
+        else if (tokSeq(p, [T.Dot, T.At])) special = "@";
+        else if (tok(p, T.Dot)) special = "";
+        else {
+          p.restore(begin);
+          break;
+        }
+      } else if (tok(p, T.Dot)) special = "";
       else {
         p.restore(begin);
         break;
@@ -163,15 +171,16 @@ export function parseCompoundIdentifier(p: P, tableWithUuid = false, allowParam 
     }
 
     if (tableWithUuid) {
-      if (parts.length > 2) return null;
-      p.names?.add("object", first, p.i - 1);
       let uuid: Ast | null = null;
-      if (kw(p, "UUID")) {
+      if (withUuid && kw(p, "UUID")) {
         uuid = parseStringLiteral(p);
         if (!uuid) return null;
         const text = stringValueOf(uuid);
         if (!UUID_TEXT.test(text)) p.failOther(`Cannot parse uuid ${text}`, p.i - 1);
       }
+      // ASTTableIdentifier folds the parts; a parameter is allowed only as the first part.
+      if (parts.length > 2 && parts.some((part, index) => index > 0 && part === "")) return null;
+      p.names?.add("object", first, p.i - 1);
       const node = identifier(parts);
       node.kind = "TableIdentifier";
       node.set("uuid", uuid);

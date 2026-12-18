@@ -184,6 +184,25 @@ describe("CTEs", () => {
     assert.equal(found(sql, "n"), "0* 1 2 3");
     assert.equal(found(sql, "r"), "0* 1 2");
   });
+
+  test("a keyed recursive CTE renames its USING KEY columns with its output", () => {
+    const sql = "WITH RECURSIVE r USING KEY (k) AS (\n    SELECT 1 AS k\n    UNION ALL\n    SELECT k + 1 FROM r WHERE k < 3\n)\nSELECT k FROM r";
+    assert.equal(found(sql, "k"), "0 1* 2 3 4");
+    assert.equal(
+      renamed(sql, "k", "id"),
+      "WITH RECURSIVE r USING KEY (id) AS (\n    SELECT 1 AS id\n    UNION ALL\n    SELECT id + 1 FROM r WHERE id < 3\n)\nSELECT id FROM r",
+    );
+  });
+
+  test("a keyed recursive CTE whose members read the settled table cannot rename its name", () => {
+    const sql = "WITH RECURSIVE r USING KEY (k) AS (SELECT 1 AS k UNION ALL SELECT k + 1 FROM r_settled WHERE k < 3) SELECT k FROM r";
+    assert.match(refusal(sql, "r"), /settled table of a keyed recursive CTE/);
+  });
+
+  test("a keyed recursive CTE with a key that is not its output cannot rename its columns", () => {
+    const sql = "WITH RECURSIVE r USING KEY (nope) AS (SELECT 1 AS k UNION ALL SELECT k + 1 FROM r) SELECT k FROM r";
+    assert.match(refusal(sql, "k"), /key column of this keyed recursive CTE cannot be bound/);
+  });
 });
 
 describe("table aliases", () => {
